@@ -40,6 +40,7 @@ use ITBMedia\FortnoxBundle\Model\Response\OrdersResponse;
 use ITBMedia\FortnoxBundle\Model\Response\PriceListsResponse;
 use ITBMedia\FortnoxBundle\Model\Response\PrintTemplatesResponse;
 use ITBMedia\FortnoxBundle\Model\Response\PricesResponse;
+use ITBMedia\FortnoxBundle\Model\Response\ProjectsResponse;
 use ITBMedia\FortnoxBundle\Model\Response\RecurringInvoiceRequestsResponse;
 use ITBMedia\FortnoxBundle\Model\Response\RecurringsResponse;
 use ITBMedia\FortnoxBundle\Model\Response\TaxReductionsResponse;
@@ -1362,7 +1363,9 @@ class FortnoxService
 
 
         if (in_array($response_code, [404, 500])) {
-            throw new FortnoxException($response_code, $response_code, $body ? "Fortnox" : "Fortnox har driftstörningar. Försök igen senare.");
+            $body = json_decode($body);
+            $msg = $body?->ErrorInformation?->Message ?? "Fortnox har driftstörningar. Försök igen senare.";
+            throw new FortnoxException($response_code, $response_code, $msg);
         }
 
         header('X-Retry-Attempt: ' . (FortnoxService::DEFAULT_RETRY_ATTEMPTS - $retryCount));
@@ -1514,6 +1517,21 @@ class FortnoxService
     ): CostCentersResponse {
         $response = $this->call($token, 'GET', 'costcenters', $params, false);
         return CostCentersResponse::deserialize($response);
+    }
+
+    /**
+     * Get projects, one page (limit at most 500).
+     *
+     * @param Token $token
+     * @param array $params
+     * @return ProjectsResponse
+     */
+    public function getProjects(
+        Token $token,
+        array $params = []
+    ): ProjectsResponse {
+        $response = $this->call($token, 'GET', 'projects', $params, false);
+        return ProjectsResponse::deserialize($response);
     }
 
     /**
