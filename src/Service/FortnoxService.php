@@ -525,23 +525,39 @@ class FortnoxService
 
     public function getRecurring(Token $token, string $id, array $params = []): Recurring
     {
-        $response = $this->call($token, 'GET', 'recurring-billing/recurrings-v1/' . rawurlencode($id), $params, true, basePath: 'api');
-        return Recurring::fromArray($response);
+        $response = $this->callWithMetadata($token, 'GET', 'recurring-billing/recurrings-v1/' . rawurlencode($id), $params, true, basePath: 'api');
+        return $this->recurringFromResponse($response);
     }
 
     public function createRecurring(Token $token, Recurring $recurring): Recurring
     {
-        $response = $this->call($token, 'POST', 'recurring-billing/recurrings-v1', $recurring->toCreateArray(), true, basePath: 'api');
-        return Recurring::fromArray($response);
+        $response = $this->callWithMetadata($token, 'POST', 'recurring-billing/recurrings-v1', $recurring->toCreateArray(), true, basePath: 'api');
+        return $this->recurringFromResponse($response);
     }
 
+    /**
+     * Fortnox only takes a change together with the ETag of the version it was made from (If-Match), and answers
+     * 412 when the recurring has been changed since. $recurring->etag is that version: the one getRecurring()
+     * gave. Without one, the ETag of the recurring as it is right now is fetched first.
+     */
     public function updateRecurring(Token $token, string $id, Recurring $recurring): Recurring
     {
-        $response = $this->call($token, 'PUT', 'recurring-billing/recurrings-v1/' . rawurlencode($id), $recurring->toUpdateArray(), true, basePath: 'api');
-        return Recurring::fromArray($response);
+        $response = $this->callWithMetadata(
+            $token,
+            'PUT',
+            'recurring-billing/recurrings-v1/' . rawurlencode($id),
+            $recurring->toUpdateArray(),
+            true,
+            basePath: 'api',
+            requestHeaders: ['If-Match' => $recurring->etag ?? $this->getRecurring($token, $id)->etag]
+        );
+        return $this->recurringFromResponse($response);
     }
 
-    public function patchRecurring(Token $token, string $id, array $operations): Recurring
+    /**
+     * @param null|string $etag The version the change was made from, see updateRecurring(). Null: the recurring as it is right now.
+     */
+    public function patchRecurring(Token $token, string $id, array $operations, ?string $etag = null): Recurring
     {
         $payload = array_map(function ($operation) {
             if ($operation instanceof RecurringPatchOperation) {
@@ -555,8 +571,27 @@ class FortnoxService
             throw new \InvalidArgumentException('Recurring patch operations must be arrays or RecurringPatchOperation instances.');
         }, $operations);
 
-        $response = $this->call($token, 'PATCH', 'recurring-billing/recurrings-v1/' . rawurlencode($id), $payload, true, basePath: 'api');
-        return Recurring::fromArray($response);
+        $response = $this->callWithMetadata(
+            $token,
+            'PATCH',
+            'recurring-billing/recurrings-v1/' . rawurlencode($id),
+            $payload,
+            true,
+            basePath: 'api',
+            requestHeaders: ['If-Match' => $etag ?? $this->getRecurring($token, $id)->etag]
+        );
+        return $this->recurringFromResponse($response);
+    }
+
+    /**
+     * A recurring with the ETag Fortnox sent with it, the version to name in the next change.
+     */
+    private function recurringFromResponse(array $response): Recurring
+    {
+        $recurring = Recurring::fromArray($response['data']);
+        $recurring->etag = $response['headers']['etag'] ?? null;
+
+        return $recurring;
     }
 
     /**
@@ -1265,7 +1300,8 @@ class FortnoxService
         bool $serialize = false,
         int $earlyRetriesLeft = FortnoxService::DEFAULT_EARLY_RETRY_ATTEMPTS,
         $retryCount = FortnoxService::DEFAULT_RETRY_ATTEMPTS,
-        string $basePath = '3'
+        string $basePath = '3',
+        array $requestHeaders = []
     ): array {
         return $this->performCall(
             $token,
@@ -1276,7 +1312,8 @@ class FortnoxService
             $earlyRetriesLeft,
             $retryCount,
             $basePath,
-            true
+            true,
+            $requestHeaders
         );
     }
 
@@ -1289,7 +1326,8 @@ class FortnoxService
         int $earlyRetriesLeft = FortnoxService::DEFAULT_EARLY_RETRY_ATTEMPTS,
         $retryCount = FortnoxService::DEFAULT_RETRY_ATTEMPTS,
         string $basePath = '3',
-        bool $includeMetadata = false
+        bool $includeMetadata = false,
+        array $requestHeaders = []
     ) {
         // $this->addLog("[$path]");
         if ($cachedToken = $this->getCacheToken($token->getRefreshToken())) {
@@ -1301,6 +1339,9 @@ class FortnoxService
         $ch = curl_init();
         $headers = array();
         $headers[] = 'Authorization: Bearer ' . $token->getAccessToken();
+        foreach ($requestHeaders as $name => $value) {
+            $headers[] = $name . ': ' . $value;
+        }
         $orignialPath = $path;
 
         if (in_array($method, array('POST', 'PUT', 'PATCH'), true)) {
@@ -1357,7 +1398,8 @@ class FortnoxService
                 $earlyRetriesLeft - 1,
                 FortnoxService::DEFAULT_RETRY_ATTEMPTS,
                 $basePath,
-                $includeMetadata
+                $includeMetadata,
+                $requestHeaders
             );
         }
 
@@ -1387,7 +1429,8 @@ class FortnoxService
                 $earlyRetriesLeft,
                 $retryCount - 1,
                 $basePath,
-                $includeMetadata
+                $includeMetadata,
+                $requestHeaders
             );
         }
         $isJson = $content_type && stripos($content_type, "application/json") !== false;
@@ -1401,6 +1444,11 @@ class FortnoxService
                 });
 
                 $message = $error["message"] ?? $error["ErrorInformation"] ??  json_encode($response);
+                // The newer APIs (recurring invoicing) answer a failed validation with an empty message and
+                // only a code in "error", such as "email.to.missing". The code is shown rather than nothing.
+                if ($message === "" && !empty($error["error"]) && is_string($error["error"])) {
+                    $message = $error["error"];
+                }
 
                 if (isset($error['status_code'], $error['code'], $message, $error['error'])) {
                     throw new FortnoxHttpException($error['status_code'], "Fortnox: " . $message, null, [],  $error['code']);

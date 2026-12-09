@@ -14,22 +14,18 @@ class RecurringInvoiceRequest extends AbstractSerializableModel
 
     /**
      * @Serializer\Type("string")
-     * @Serializer\SerializedName("error")
-     */
-    public ?string $error = null;
-
-    /**
-     * @Serializer\Type("string")
      * @Serializer\SerializedName("id")
      */
     public ?string $id = null;
 
     /**
-     * @var string[]
-     * @Serializer\Type("array<string>")
-     * @Serializer\SerializedName("invoice_ids")
+     * One item for each recurring that was asked for
+     *
+     * @var RecurringInvoiceRequestItem[]
+     * @Serializer\Type("array<ITBMedia\FortnoxBundle\Model\RecurringInvoiceRequestItem>")
+     * @Serializer\SerializedName("items")
      */
-    public array $invoiceIds = [];
+    public array $items = [];
 
     /**
      * @Serializer\Type("string")
@@ -48,12 +44,6 @@ class RecurringInvoiceRequest extends AbstractSerializableModel
      * @Serializer\SerializedName("processing_mode")
      */
     public ?string $processingMode = null;
-
-    /**
-     * @Serializer\Type("string")
-     * @Serializer\SerializedName("recurring_id")
-     */
-    public ?string $recurringId = null;
 
     /**
      * @Serializer\Type("string")

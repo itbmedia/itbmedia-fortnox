@@ -202,6 +202,15 @@ class Recurring extends AbstractSerializableModel
      */
     public ?RecurringTotals $totals = null;
 
+    /**
+     * The version of the recurring, from the ETag header Fortnox sends with it. Fortnox asks for it back
+     * (If-Match) with every change. Not a field of the recurring itself, so it is never sent in the body.
+     *
+     * @Serializer\Type("string")
+     * @Serializer\SerializedName("etag")
+     */
+    public ?string $etag = null;
+
     public function getId(): ?string
     {
         return $this->id;
@@ -236,12 +245,16 @@ class Recurring extends AbstractSerializableModel
             $data['serial_number'],
             $data['totals'],
             $data['deviations'],
-            $data['error_logs']
+            $data['error_logs'],
+            $data['etag']
         );
 
         if (!$keepIds) {
             unset($data['id']);
         }
+
+        // Fortnox sets the invoice date itself, it is not part of what is sent
+        unset($data['dates']['dates']['invoice_date']);
 
         if (isset($data['accrual']) && is_array($data['accrual'])) {
             $data['accrual'] = $this->prepareAccrualArray($data['accrual'], $keepIds);

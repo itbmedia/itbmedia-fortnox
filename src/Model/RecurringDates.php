@@ -4,29 +4,20 @@ namespace ITBMedia\FortnoxBundle\Model;
 
 use JMS\Serializer\Annotation as Serializer;
 
+/**
+ * The schedule of a recurring: the rule it repeats by and the dates of its next invoice.
+ */
 class RecurringDates extends AbstractSerializableModel
 {
     /**
-     * @Serializer\Type("integer")
-     * @Serializer\SerializedName("amount")
+     * @Serializer\Type("ITBMedia\FortnoxBundle\Model\RecurringRule")
+     * @Serializer\SerializedName("rules")
      */
-    public ?int $amount = null;
+    public ?RecurringRule $rules = null;
 
     /**
-     * @Serializer\Type("ITBMedia\FortnoxBundle\Model\RecurringInvoiceSchedule")
-     * @Serializer\SerializedName("invoice")
+     * @Serializer\Type("ITBMedia\FortnoxBundle\Model\RecurringNextDates")
+     * @Serializer\SerializedName("dates")
      */
-    public ?RecurringInvoiceSchedule $invoice = null;
-
-    /**
-     * @Serializer\Type("ITBMedia\FortnoxBundle\Model\RecurringPeriod")
-     * @Serializer\SerializedName("period")
-     */
-    public ?RecurringPeriod $period = null;
-
-    /**
-     * @Serializer\Type("string")
-     * @Serializer\SerializedName("unit")
-     */
-    public ?string $unit = null;
+    public ?RecurringNextDates $dates = null;
 }
